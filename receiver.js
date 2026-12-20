@@ -96,6 +96,8 @@
     $("nightDate").textContent = longDate(now);
     $("boardClock").textContent = hm(now);
     $("photoClock").textContent = hm(now);
+    var pd = shortDate(now);
+    if ($("photoDate").textContent !== pd) $("photoDate").textContent = pd;
     $("boardDate").textContent = longDate(now);
     var r = rainLine(state.rain);
     ["nightRain", "boardRain"].forEach(function (id) {
@@ -165,6 +167,20 @@
   }
 
   // ---------- photos ----------
+  var WD = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  var MO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  function shortDate(d) { return WD[d.getDay()] + " " + d.getDate() + " " + MO[d.getMonth()]; } // "dom 20 dic"
+  function renderPhotoWeather() { // the temperature now (today's high when there is none) with its icon
+    var b = $("photoWx"), w = state.weather;
+    b.textContent = "";
+    if (!w) return;
+    var src = w.now || (w.today ? { emoji: w.today.emoji, temp: w.today.hi } : null);
+    if (!src || src.temp == null) return;
+    var k = iconKey(src.emoji);
+    if (k) b.appendChild(icon(k, 26));
+    b.appendChild(el("span", null, src.temp + "°"));
+  }
+
   var pieces = { id: null, parts: [] };
   function photoPiece(m) {
     if (state.mode !== "board") return;
@@ -199,6 +215,7 @@
     state.mode = s.mode === "night" || s.mode === "board" ? s.mode : null;
     state.rain = s.rain || null;
     state.weather = s.weather || null;
+    renderPhotoWeather();
     state.days = Array.isArray(s.days) ? s.days : [];
     state.hasWeek = s.hasWeek; // false: the calendar has not reached the mini PC yet
     renderBoard();

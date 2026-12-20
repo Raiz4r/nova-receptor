@@ -51,12 +51,18 @@ button { font: inherit; border: 0; cursor: pointer; }
   font-weight: 900; font-size: 14px; color: #fff; border: 2px solid rgba(255,255,255,.8); margin-left: -8px; }
 .more { font-size: 18px; opacity: 0.6; margin-left: 12px; }
 
-/* Photos of "Fotos del Hub" between rounds of the board: whole picture on black, the time small. */
+/* Photos of "Fotos del Hub" between rounds of the board. nova-media sends each slide already framed for the
+   1024x600 screen (pairs of portraits, blurred sides), so it simply fills it. Bottom left, like Google's photo
+   frame: the time, the short date and the weather, small white text with a soft shadow over any photo. */
 #photo { position: fixed; inset: 0; z-index: 4; background: #000; opacity: 0; transition: opacity .8s; }
 #photo.on { opacity: 1; }
-#photo img { width: 100%; height: 100%; object-fit: contain; }
-#photo .pclock { position: absolute; right: 22px; bottom: 16px; font-size: 30px; font-weight: 500; color: #fff;
-  text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+#photo img { width: 100%; height: 100%; object-fit: cover; }
+#photo .pinfo { position: absolute; left: 26px; bottom: 20px; color: #fff; line-height: 1.15;
+  text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 2px 12px rgba(0,0,0,.45); }
+#photo .ptime { font-size: 44px; font-weight: 400; letter-spacing: .5px; }
+#photo .pline { display: flex; align-items: center; gap: 14px; font-size: 20px; font-weight: 500; opacity: .95; }
+#photo .pwx { display: inline-flex; align-items: center; gap: 6px; }
+#photo .pwx svg { filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
 
 /* Alert: the same look as the alert page the Hub shows today. */
 #alert { position: fixed; inset: 0; z-index: 5; color: #fff; }

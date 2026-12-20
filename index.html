@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Nova</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+<body>
+<!-- An empty shell: everything shown arrives over the Cast channel from the home network; nothing is kept here. -->
+<main id="night" class="screen" hidden>
+  <div class="drift" id="nightBox">
+    <div class="clock" id="nightClock"></div>
+    <div class="date" id="nightDate"></div>
+    <div class="rain" id="nightRain" hidden></div>
+  </div>
+  <div class="bar">
+    <button id="nightRainStop" class="soft" hidden>Apagar lluvia</button>
+    <button id="nightToBoard" class="soft">Tablero</button>
+  </div>
+</main>
+
+<main id="board" class="screen" hidden>
+  <section class="side">
+    <div class="clock" id="boardClock"></div>
+    <div class="date" id="boardDate"></div>
+    <div class="weather" id="boardWeather"></div>
+    <div class="rain" id="boardRain" hidden></div>
+    <div class="bar">
+      <button id="boardToNight" class="soft">Reloj de noche</button>
+      <button id="boardClose" class="soft">Cerrar</button>
+    </div>
+  </section>
+  <section class="days" id="boardDays"></section>
+</main>
+
+<div id="alert" hidden>
+  <div class="w">
+    <div class="tag" id="alertTag"></div>
+    <div class="t" id="alertTitle"></div>
+    <div class="row"><span id="alertTime"></span><span class="left" id="alertLeft"></span></div>
+    <div class="row" id="alertPeople"></div>
+  </div>
+  <div class="hint">Toca la pantalla para quitarlo</div>
+  <button class="done" id="alertDone">Listo</button>
+</div>
+
+<audio id="toneUrgent" src="tones/urgent.wav" preload="auto"></audio>
+<audio id="toneImportant" src="tones/important.wav" preload="auto"></audio>
+<script src="receiver.js"></script>
+</body>
+</html>

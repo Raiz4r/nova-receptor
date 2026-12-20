@@ -3,7 +3,7 @@
  * Nothing is stored or fetched here: Nova sends everything it shows over the Cast channel NS from the home
  * network, and taps go back the same way. Messages in: {t:"state", mode, rain, weather, days, hasWeek}, {t:"alert", ...},
  * {t:"close", id}, {t:"photo", id, i, n, data} (a photo in base64 pieces, kept in memory only), {t:"photos_end"}. Messages out: {t:"ready"}, {t:"done", id}, {t:"tone", ok}, {t:"rain", a:"stop"},
- * {t:"mode", mode:"night"|"board"|"exit"}, {t:"photos", a:"stop"}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
+ * {t:"mode", mode:"night"|"board"|"exit"}, {t:"photos", a:"stop"}, {t:"photo_shown", w, h}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
  */
 (function () {
   "use strict";
@@ -174,7 +174,11 @@
     for (var k = 0; k < m.n; k++) if (pieces.parts[k]) have++;
     if (have < m.n) return;
     var img = $("photoImg");
-    img.onload = function () { $("photo").hidden = false; requestAnimationFrame(function () { $("photo").classList.add("on"); }); };
+    img.onload = function () {
+      $("photo").hidden = false;
+      requestAnimationFrame(function () { $("photo").classList.add("on"); });
+      send({ t: "photo_shown", w: img.naturalWidth, h: img.naturalHeight }); // for nova-media's log (sizes only)
+    };
     img.src = "data:image/jpeg;base64," + pieces.parts.join("");
     pieces = { id: null, parts: [] };
   }

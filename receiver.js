@@ -1,7 +1,7 @@
 /*
  * Nova's Cast receiver for the Nest Hub: a night clock, a board with the week and calendar alerts.
  * Nothing is stored or fetched here: Nova sends everything it shows over the Cast channel NS from the home
- * network, and taps go back the same way. Messages in: {t:"state", mode, rain, weather, days}, {t:"alert", ...},
+ * network, and taps go back the same way. Messages in: {t:"state", mode, rain, weather, days, hasWeek}, {t:"alert", ...},
  * {t:"close", id}. Messages out: {t:"ready"}, {t:"done", id}, {t:"tone", ok}, {t:"rain", a:"stop"},
  * {t:"mode", mode:"night"|"board"|"exit"}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
  */
@@ -139,7 +139,8 @@
         head.appendChild(el("span", "hl", d.weather.hi + "°/" + d.weather.lo + "°"));
       }
       var evs = d.events || [];
-      if (!evs.length) head.appendChild(el("span", "none", "Sin eventos"));
+      // No week from the phones yet (the mini PC just restarted): not "Sin eventos", which would be wrong.
+      if (!evs.length) head.appendChild(el("span", "none", state.hasWeek === false ? "Cargando citas…" : "Sin eventos"));
       day.appendChild(head);
       evs.forEach(function (e) {
         var row = el("div", "ev" + (e.holiday ? " holiday" : ""));
@@ -167,6 +168,7 @@
     state.rain = s.rain || null;
     state.weather = s.weather || null;
     state.days = Array.isArray(s.days) ? s.days : [];
+    state.hasWeek = s.hasWeek; // false: the calendar has not reached the mini PC yet
     renderBoard();
     tick();
     show(state.mode);

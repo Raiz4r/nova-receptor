@@ -3,7 +3,7 @@
  * Nothing is stored or fetched here: Nova sends everything it shows over the Cast channel NS from the home
  * network, and taps go back the same way. Messages in: {t:"state", mode, rain, weather, days}, {t:"alert", ...},
  * {t:"close", id}. Messages out: {t:"ready"}, {t:"done", id}, {t:"tone", ok}, {t:"rain", a:"stop"},
- * {t:"mode", mode:"night"|"board"|"exit"}.
+ * {t:"mode", mode:"night"|"board"|"exit"}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
  */
 (function () {
   "use strict";
@@ -45,7 +45,43 @@
   }
   function rainLine(r) {
     if (!r || !r.playing) return "";
-    return "🌧 Lluvia" + (r.until ? " hasta las " + r.until : "");
+    return "Lluvia" + (r.until ? " hasta las " + r.until : "");
+  }
+
+  // The Hub's fonts have no color emoji (the weather showed as boxes): the gateway's emoji become drawn icons.
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var SUN = '<circle cx="12" cy="12" r="4.5" fill="#FFC94D"/><g stroke="#FFC94D" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g>';
+  var CLOUD = '<path d="M7 19h10.5a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6-1.4A4.6 4.6 0 0 0 7 19z" fill="#D5DEE7"/>';
+  var CLOUD_SMALL = '<path d="M9 18h9a3.3 3.3 0 0 0 .3-6.6 4.6 4.6 0 0 0-8.8-1.2A3.9 3.9 0 0 0 9 18z" fill="#D5DEE7"/>';
+  var DROPS = '<g stroke="#6FB6FF" stroke-width="2" stroke-linecap="round"><path d="M8 20l-1 2.5M12 20l-1 2.5M16 20l-1 2.5"/></g>';
+  var FLAKES = '<g fill="#FFFFFF"><circle cx="8" cy="21.5" r="1.2"/><circle cx="12" cy="22.5" r="1.2"/><circle cx="16" cy="21.5" r="1.2"/></g>';
+  var BOLT = '<path d="M12.5 15l-3 4.5h2.5l-1.5 4 4.5-5.5h-2.6l1.6-3z" fill="#FFC94D"/>';
+  var FOG = '<g stroke="#C3CDD6" stroke-width="2" stroke-linecap="round"><path d="M4 9h16M6 13h12M4 17h16"/></g>';
+  var ICONS = {
+    sun: SUN,
+    partly: '<g transform="translate(-3 -3) scale(.8)">' + SUN + '</g>' + CLOUD_SMALL,
+    cloud: CLOUD,
+    fog: FOG,
+    showers: '<g transform="translate(-3 -4) scale(.75)">' + SUN + '</g><g transform="translate(0 -3)">' + CLOUD_SMALL + '</g>' + DROPS,
+    rain: '<g transform="translate(0 -3)">' + CLOUD + '</g>' + DROPS,
+    storm: '<g transform="translate(0 -4)">' + CLOUD + '</g>' + BOLT,
+    snow: '<g transform="translate(0 -3)">' + CLOUD + '</g>' + FLAKES,
+    warn: '<path d="M12 2.5L1.8 20.5h20.4z" fill="#FFFFFF"/><path d="M12 9v6" stroke="#B71C1C" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="#B71C1C"/>',
+  };
+  var EMOJI_ICON = { "☀": "sun", "🌤": "partly", "⛅": "partly", "🌥": "partly", "☁": "cloud", "🌫": "fog",
+    "🌦": "showers", "🌧": "rain", "⛈": "storm", "🌩": "storm", "❄": "snow", "🌨": "snow" };
+  function iconKey(emoji) {
+    var e = String(emoji || "").replace(/\uFE0F/g, "");
+    return EMOJI_ICON[e] || (e ? "cloud" : null);
+  }
+  function icon(key, size) {
+    var s = document.createElementNS(SVGNS, "svg");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("width", size); s.setAttribute("height", size);
+    s.setAttribute("class", "ic");
+    s.setAttribute("aria-hidden", "true");
+    s.innerHTML = ICONS[key] || "";
+    return s;
   }
 
   // ---------- screens ----------
@@ -61,8 +97,15 @@
     $("boardClock").textContent = hm(now);
     $("boardDate").textContent = longDate(now);
     var r = rainLine(state.rain);
-    $("nightRain").textContent = r; $("nightRain").hidden = !r; $("nightRainStop").hidden = !r;
-    $("boardRain").textContent = r; $("boardRain").hidden = !r;
+    ["nightRain", "boardRain"].forEach(function (id) {
+      var b = $(id);
+      if (b.dataset.t !== r) {
+        b.dataset.t = r; b.textContent = "";
+        if (r) { b.appendChild(icon("rain", 30)); b.appendChild(el("span", null, r)); }
+      }
+      b.hidden = !r;
+    });
+    $("nightRainStop").hidden = !r;
     if (alert) leftTime();
   }
   function drift() { // a few pixels every minute so the night clock never burns in
@@ -75,25 +118,30 @@
     var w = state.weather, wb = $("boardWeather");
     wb.textContent = "";
     if (w && w.today) {
-      wb.appendChild(el("div", null, (w.today.emoji || "") + " " + (w.today.sky || "")));
+      var top = el("div", "wnow");
+      var k = iconKey(w.today.emoji);
+      if (k) top.appendChild(icon(k, 44));
+      top.appendChild(el("span", null, w.today.sky || ""));
+      wb.appendChild(top);
       wb.appendChild(el("div", null, "Máx " + w.today.hi + "° · Mín " + w.today.lo + "°"
         + (w.today.rain_pct != null ? " · lluvia " + w.today.rain_pct + "%" : "")));
     }
+    // Every day Nova sends (8), each with its events, compact; the list scrolls when it is longer than the screen.
     var box = $("boardDays");
     box.textContent = "";
-    var lines = 0, MAX = 11; // what fits on the Hub's 1024×600 without scrolling
     (state.days || []).forEach(function (d, i) {
-      if (lines >= MAX) return;
       var day = el("div", "day" + (i === 0 ? " today" : ""));
-      var head = d.label || "";
-      if (d.weather) head += "  " + (d.weather.emoji || "") + " " + d.weather.hi + "°/" + d.weather.lo + "°";
-      day.appendChild(el("h2", null, head));
-      lines++;
+      var head = el("h2");
+      head.appendChild(el("span", null, d.label || ""));
+      if (d.weather) {
+        var k = iconKey(d.weather.emoji);
+        if (k) head.appendChild(icon(k, 26));
+        head.appendChild(el("span", "hl", d.weather.hi + "°/" + d.weather.lo + "°"));
+      }
       var evs = d.events || [];
-      if (!evs.length && i === 0) { day.appendChild(el("div", "none", "Sin eventos")); lines++; }
-      var shown = 0;
+      if (!evs.length) head.appendChild(el("span", "none", "Sin eventos"));
+      day.appendChild(head);
       evs.forEach(function (e) {
-        if (lines >= MAX) return;
         var row = el("div", "ev" + (e.holiday ? " holiday" : ""));
         var c = (e.people && e.people[0] && e.people[0].c) || "#888888";
         row.style.borderLeftColor = color(c);
@@ -104,11 +152,14 @@
         else if (e.level === "important") row.appendChild(el("span", "lv important", "!"));
         var ppl = el("span"); circles(ppl, e.people); row.appendChild(ppl);
         day.appendChild(row);
-        lines++; shown++;
       });
-      if (shown < evs.length) day.appendChild(el("span", "more", "+" + (evs.length - shown) + " más"));
-      if (evs.length || i === 0) box.appendChild(day);
+      box.appendChild(day);
     });
+    moreHint();
+  }
+  function moreHint() { // "▼ más días" while part of the week is below the bottom edge
+    var box = $("boardDays");
+    $("boardMore").hidden = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
   }
 
   function applyState(s) {
@@ -142,7 +193,9 @@
     alert = { id: String(a.id || ""), level: a.level === "urgent" ? "urgent" : "important", begin: Number(a.begin) || Date.now() };
     var box = $("alert");
     box.className = alert.level;
-    $("alertTag").textContent = alert.level === "urgent" ? "⚠ URGENTE" : "● IMPORTANTE";
+    var tag = $("alertTag"); tag.textContent = "";
+    if (alert.level === "urgent") tag.appendChild(icon("warn", 30));
+    tag.appendChild(el("span", null, alert.level === "urgent" ? "URGENTE" : "IMPORTANTE"));
     $("alertTitle").textContent = a.title || "";
     $("alertTime").textContent = a.time || "";
     $("alertDone").textContent = "Listo";
@@ -166,8 +219,23 @@
     var id = alert.id;
     setTimeout(function () { if (alert && alert.id === id) hideAlert(); }, 400);
   }
-  $("alert").addEventListener("pointerdown", done, true);
-  $("alert").addEventListener("click", done, true);
+  ["pointerdown", "touchstart", "mousedown", "click"].forEach(function (t) {
+    $("alert").addEventListener(t, done, { capture: true, passive: false });
+  });
+  // Every first touch of a gesture is told to Nova (only its kind and the screen part, for the log): this is how we
+  // know whether the Hub passes touches to the page at all.
+  var lastTouch = 0;
+  ["pointerdown", "touchstart", "mousedown"].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      var now = Date.now();
+      if (now - lastTouch < 300) return;
+      lastTouch = now;
+      var p = (e.touches && e.touches[0]) || e;
+      send({ t: "touch", kind: t, x: Math.round(p.clientX || 0), y: Math.round(p.clientY || 0) });
+    }, true);
+  });
+  $("boardDays").addEventListener("scroll", moreHint, { passive: true });
+  tap("boardMore", function () { var b = $("boardDays"); b.scrollBy({ top: b.clientHeight * 0.8, behavior: "smooth" }); });
 
   // ---------- buttons ----------
   function tap(id, fn) {
@@ -188,14 +256,39 @@
   });
   context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED, function () { send({ t: "ready" }); });
 
+  // Touch on a Nest Hub (2026-12-20: taps on "Listo" did nothing): Google's docs put the flag in uiConfig (it was at the
+  // top of the options, where it is ignored), and the Hub hands touches to a Cast app only while it has a media
+  // session, with its own invisible <touch-controls> layer on top. So: the flag in uiConfig, a hidden
+  // <cast-media-player>, a blank 1×1 picture loaded as the media (renewed every 9 min) and that layer hidden.
   var options = new cast.framework.CastReceiverOptions();
   options.customNamespaces = {};
   options.customNamespaces[NS] = cast.framework.system.MessageType.JSON;
-  options.disableIdleTimeout = true; // no media here: stay until Nova (or "Hey Google, para") closes it
-  options.skipPlayersLoad = true;
+  options.disableIdleTimeout = true; // stay until Nova (or "Hey Google, para") closes it
   options.touchScreenOptimizedApp = true;
+  var ui = new cast.framework.ui.UiConfig();
+  ui.touchScreenOptimizedApp = true;
+  options.uiConfig = ui;
   options.statusText = "Nova";
+  function hideTouchLayer() {
+    var els = document.querySelectorAll("touch-controls");
+    for (var i = 0; i < els.length; i++) els[i].style.display = "none";
+  }
+  new MutationObserver(hideTouchLayer).observe(document.documentElement, { childList: true, subtree: true });
   context.start(options);
+  hideTouchLayer();
+  function blankMedia() {
+    try {
+      var req = new cast.framework.messages.LoadRequestData();
+      req.media = new cast.framework.messages.MediaInformation();
+      req.media.contentId = req.media.contentUrl = new URL("blank.png", location.href).href;
+      req.media.contentType = "image/png";
+      req.media.streamType = cast.framework.messages.StreamType.NONE;
+      req.autoplay = true;
+      context.getPlayerManager().load(req).catch(function (e) { send({ t: "touch", kind: "media_error", err: String(e && (e.type || e.reason || e)) }); });
+    } catch (e) { send({ t: "touch", kind: "media_error", err: String(e && e.message) }); }
+  }
+  setTimeout(blankMedia, 1000);
+  setInterval(blankMedia, 9 * 60 * 1000);
 
   tick(); drift();
   setInterval(tick, 5000);

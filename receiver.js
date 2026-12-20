@@ -2,8 +2,8 @@
  * Nova's Cast receiver for the Nest Hub: a night clock, a board with the week and calendar alerts.
  * Nothing is stored or fetched here: Nova sends everything it shows over the Cast channel NS from the home
  * network, and taps go back the same way. Messages in: {t:"state", mode, rain, weather, days, hasWeek}, {t:"alert", ...},
- * {t:"close", id}. Messages out: {t:"ready"}, {t:"done", id}, {t:"tone", ok}, {t:"rain", a:"stop"},
- * {t:"mode", mode:"night"|"board"|"exit"}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
+ * {t:"close", id}, {t:"photo", id, i, n, data} (a photo in base64 pieces, kept in memory only), {t:"photos_end"}. Messages out: {t:"ready"}, {t:"done", id}, {t:"tone", ok}, {t:"rain", a:"stop"},
+ * {t:"mode", mode:"night"|"board"|"exit"}, {t:"photos", a:"stop"}, {t:"touch", kind, x, y} (diagnosis: did the Hub pass a touch).
  */
 (function () {
   "use strict";
@@ -95,6 +95,7 @@
     $("nightClock").textContent = hm(now);
     $("nightDate").textContent = longDate(now);
     $("boardClock").textContent = hm(now);
+    $("photoClock").textContent = hm(now);
     $("boardDate").textContent = longDate(now);
     var r = rainLine(state.rain);
     ["nightRain", "boardRain"].forEach(function (id) {
@@ -163,6 +164,33 @@
     $("boardMore").hidden = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
   }
 
+  // ---------- photos ----------
+  var pieces = { id: null, parts: [] };
+  function photoPiece(m) {
+    if (state.mode !== "board") return;
+    if (pieces.id !== m.id) pieces = { id: m.id, parts: [] };
+    pieces.parts[m.i] = m.data;
+    var have = 0;
+    for (var k = 0; k < m.n; k++) if (pieces.parts[k]) have++;
+    if (have < m.n) return;
+    var img = $("photoImg");
+    img.onload = function () { $("photo").hidden = false; requestAnimationFrame(function () { $("photo").classList.add("on"); }); };
+    img.src = "data:image/jpeg;base64," + pieces.parts.join("");
+    pieces = { id: null, parts: [] };
+  }
+  function hidePhoto() {
+    $("photo").classList.remove("on");
+    setTimeout(function () { if (!$("photo").classList.contains("on")) { $("photo").hidden = true; $("photoImg").removeAttribute("src"); } }, 800);
+  }
+  function photoTap(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    if ($("photo").hidden) return;
+    hidePhoto();
+    send({ t: "photos", a: "stop" });
+  }
+  $("photo").addEventListener("pointerdown", photoTap, true);
+  $("photo").addEventListener("click", photoTap, true);
+
   function applyState(s) {
     state.mode = s.mode === "night" || s.mode === "board" ? s.mode : null;
     state.rain = s.rain || null;
@@ -172,6 +200,7 @@
     renderBoard();
     tick();
     show(state.mode);
+    if (state.mode !== "board") hidePhoto();
   }
 
   // ---------- alert ----------
@@ -254,6 +283,8 @@
     if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }
     if (m.t === "state") applyState(m);
     else if (m.t === "alert") showAlert(m);
+    else if (m.t === "photo") photoPiece(m);
+    else if (m.t === "photos_end") hidePhoto();
     else if (m.t === "close" && alert && (!m.id || m.id === alert.id)) hideAlert();
   });
   context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED, function () { send({ t: "ready" }); });
